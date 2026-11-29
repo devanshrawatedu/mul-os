@@ -1,0 +1,10 @@
+.env
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+data/*.zip
+data/*.pb
+data/*.json
+.pytest_cache/
+rfc_extracted.txt

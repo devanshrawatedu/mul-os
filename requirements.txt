@@ -1,0 +1,8 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+networkx>=3.3
+gtfs-realtime-bindings>=1.0.0
+protobuf>=5.0.0
+requests>=2.32.0
+python-dotenv>=1.0.1
+pydantic>=2.7.0

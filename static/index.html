@@ -1,0 +1,2287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MUL-OS · Delhi NCR Pareto Routing Engine</title>
+  <meta name="description" content="Stateless multimodal Pareto routing over a layered Delhi NCR graph. Explainable trade-offs, no stored profiles." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <style>
+    :root {
+      --paper: #f4f1e9;
+      --card: #fffdf8;
+      --card-alt: #faf7ef;
+      --ink: #191b1f;
+      --ink-soft: #3d4047;
+      --muted: #6f6d64;
+      --faint: #9b988d;
+      --rule: #ddd6c7;
+      --rule-strong: #c8c0ae;
+      --accent: #b4451f;
+      --accent-soft: #f3e2d8;
+      --green: #1c7a5e;
+      --green-soft: #e2f0e9;
+      --amber: #9a6700;
+      --amber-soft: #f7ecd2;
+      --blue: #2f6edb;
+      --time: #2f6edb;
+      --fare: #0f9d76;
+      --comfort: #b4451f;
+      --road: #8265c9;
+      --radius: 10px;
+      --shadow: 0 1px 0 rgba(25, 27, 31, 0.04), 0 12px 30px -22px rgba(25, 27, 31, 0.35);
+      --mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+      --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+    .shell {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 0 30px;
+    }
+
+    /* ---------------- masthead ---------------- */
+    .masthead {
+      border-bottom: 1px solid var(--rule-strong);
+      background: var(--paper);
+    }
+
+    .masthead-inner {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 28px;
+      padding: 30px 0 20px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: flex-start;
+      gap: 20px;
+    }
+
+    .wordmark {
+      font-family: var(--mono);
+      font-weight: 600;
+      font-size: 30px;
+      letter-spacing: -0.06em;
+      line-height: 1;
+      padding-top: 3px;
+      white-space: nowrap;
+    }
+
+    .wordmark span { color: var(--accent); }
+
+    .brand-copy h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .brand-copy p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 12.5px;
+      max-width: 700px;
+    }
+
+    .status-cluster {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid var(--rule-strong);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.02em;
+      background: var(--card);
+      color: var(--ink-soft);
+      white-space: nowrap;
+    }
+
+    .pill .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--faint);
+      flex: none;
+    }
+
+    .pill.live { border-color: #b5d5c7; background: var(--green-soft); color: #145a45; }
+    .pill.live .dot { background: var(--green); box-shadow: 0 0 0 3px rgba(28, 122, 94, 0.14); }
+    .pill.cached { border-color: #e3d2a9; background: var(--amber-soft); color: #755000; }
+    .pill.cached .dot { background: var(--amber); }
+    .pill.simulated { border-color: var(--rule-strong); background: var(--card-alt); color: var(--muted); }
+    .pill.local { border-color: #d8c9bd; background: #f6ede5; color: #7d3a20; }
+
+    .edition-strip {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      border-top: 1px solid var(--rule);
+      padding: 9px 0;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .edition-strip .stamp { color: var(--ink-soft); }
+
+    /* ---------------- layout ---------------- */
+    .layout {
+      display: grid;
+      grid-template-columns: 342px minmax(0, 1fr);
+      gap: 30px;
+      padding: 26px 0 60px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .controls {
+      position: sticky;
+      top: 18px;
+      overflow: hidden;
+    }
+
+    .panel-block {
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .panel-block:last-child { border-bottom: 0; }
+
+    .eyebrow {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .eyebrow h2 {
+      margin: 0;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .eyebrow .index {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--faint);
+    }
+
+    .field { margin-bottom: 12px; }
+    .field:last-child { margin-bottom: 0; }
+
+    .field label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-soft);
+    }
+
+    .select-wrap { position: relative; }
+
+    .select-wrap::after {
+      content: "▾";
+      position: absolute;
+      right: 11px;
+      top: 50%;
+      transform: translateY(-52%);
+      color: var(--muted);
+      font-size: 10px;
+      pointer-events: none;
+    }
+
+    select {
+      width: 100%;
+      appearance: none;
+      border: 1px solid var(--rule-strong);
+      border-radius: 7px;
+      background: var(--card);
+      padding: 9px 30px 9px 10px;
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    select:focus-visible, input:focus-visible, button:focus-visible {
+      outline: 2px solid rgba(47, 110, 219, 0.45);
+      outline-offset: 1px;
+    }
+
+    .od-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+      gap: 8px;
+      align-items: end;
+    }
+
+    .swap {
+      border: 1px solid var(--rule-strong);
+      background: var(--card-alt);
+      border-radius: 7px;
+      height: 36px;
+      width: 28px;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-size: 14px;
+      transition: background 0.15s, color 0.15s;
+      padding: 0;
+    }
+
+    .swap:hover { background: var(--accent-soft); color: var(--accent); }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .preset {
+      border: 1px dashed var(--rule-strong);
+      background: transparent;
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 10.5px;
+      color: var(--ink-soft);
+      text-align: left;
+      line-height: 1.25;
+      transition: border 0.15s, background 0.15s;
+    }
+
+    .preset:hover { border-style: solid; background: var(--card-alt); }
+    .preset.active { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border: 1px solid var(--rule-strong);
+      border-radius: 7px;
+      overflow: hidden;
+      background: var(--card-alt);
+    }
+
+    .segmented button {
+      border: 0;
+      border-right: 1px solid var(--rule);
+      background: transparent;
+      padding: 7px 4px;
+      font-size: 10.5px;
+      line-height: 1.3;
+      color: var(--muted);
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .segmented button:last-child { border-right: 0; }
+    .segmented button small { display: block; font-family: var(--mono); font-size: 8.5px; color: var(--faint); }
+    .segmented button.active { background: var(--ink); color: #fffdf8; }
+    .segmented button.active small { color: rgba(255, 253, 248, 0.6); }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 0;
+    }
+
+    .toggle-row .toggle-copy strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .toggle-row .toggle-copy small {
+      display: block;
+      color: var(--muted);
+      font-size: 10.5px;
+      margin-top: 1px;
+    }
+
+    .switch {
+      position: relative;
+      width: 38px;
+      height: 21px;
+      flex: none;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      position: absolute;
+      cursor: pointer;
+      z-index: 2;
+    }
+
+    .switch .track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #d9d3c6;
+      transition: background 0.18s;
+    }
+
+    .switch .track::after {
+      content: "";
+      position: absolute;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--card);
+      top: 3px;
+      left: 3px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+      transition: transform 0.18s;
+    }
+
+    .switch input:checked + .track { background: var(--accent); }
+    .switch input:checked + .track::after { transform: translateX(17px); }
+
+    .exam-fields {
+      margin-top: 9px;
+      padding: 11px;
+      border: 1px solid var(--rule);
+      border-radius: 7px;
+      background: var(--card-alt);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+
+    .exam-fields[hidden] { display: none; }
+    .exam-fields .field { margin: 0; }
+
+    input[type="time"] {
+      width: 100%;
+      border: 1px solid var(--rule-strong);
+      border-radius: 7px;
+      background: var(--card);
+      padding: 8px 9px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .slider-row { margin-bottom: 13px; }
+    .slider-row:last-child { margin-bottom: 0; }
+
+    .slider-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 5px;
+    }
+
+    .slider-head label { font-size: 11.5px; font-weight: 500; }
+    .slider-head output { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .slider-head output b { color: var(--ink); font-weight: 500; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 16px;
+      background: transparent;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 3px;
+      border-radius: 999px;
+      background: linear-gradient(to right, var(--c, var(--accent)) var(--fill, 40%), #ddd7ca var(--fill, 40%));
+    }
+
+    input[type="range"]::-moz-range-track {
+      height: 3px;
+      border-radius: 999px;
+      background: #ddd7ca;
+    }
+
+    input[type="range"]::-moz-range-progress {
+      height: 3px;
+      border-radius: 999px;
+      background: var(--c, var(--accent));
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      margin-top: -5px;
+      border-radius: 50%;
+      background: var(--card);
+      border: 2px solid var(--c, var(--accent));
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--card);
+      border: 2px solid var(--c, var(--accent));
+    }
+
+    .slider-hint { font-size: 9.5px; color: var(--faint); margin-top: 2px; }
+
+    .weight-note {
+      margin-top: 12px;
+      padding-top: 11px;
+      border-top: 1px dashed var(--rule);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .weight-note span { font-size: 9.5px; color: var(--muted); line-height: 1.35; }
+
+    .link-btn {
+      border: 0;
+      background: transparent;
+      padding: 0;
+      font-size: 10px;
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      white-space: nowrap;
+    }
+
+    .local-badge {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 12px;
+      padding: 7px 9px;
+      border-radius: 6px;
+      background: #f6ede5;
+      border: 1px solid #e5d4c6;
+      color: #7d3a20;
+      font-family: var(--mono);
+      font-size: 9px;
+      line-height: 1.35;
+      letter-spacing: 0.01em;
+    }
+
+    .local-badge .lock { font-size: 11px; line-height: 1; }
+    .local-badge.is-active { background: var(--green-soft); border-color: #b5d5c7; color: #145a45; }
+
+    .plan-btn {
+      width: 100%;
+      border: 0;
+      border-radius: 8px;
+      background: var(--ink);
+      color: #fffdf8;
+      padding: 12px 14px;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: background 0.15s, transform 0.15s;
+    }
+
+    .plan-btn:hover { background: #2b2e34; }
+    .plan-btn:active { transform: translateY(1px); }
+    .plan-btn:disabled { background: #77736a; cursor: wait; }
+    .plan-btn .arrow { font-family: var(--mono); font-size: 15px; opacity: 0.7; }
+
+    .method-note {
+      margin: 12px 0 0;
+      font-size: 9.5px;
+      color: var(--faint);
+      line-height: 1.45;
+    }
+
+    /* ---------------- workspace ---------------- */
+    .workspace { min-width: 0; display: grid; gap: 18px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 15px 18px 12px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .card-head h2 {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .card-head p {
+      margin: 3px 0 0;
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+
+    .card-head .meta {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      color: var(--muted);
+      text-align: right;
+      white-space: nowrap;
+      line-height: 1.5;
+    }
+
+    .map-wrap { position: relative; }
+
+    #map {
+      height: 396px;
+      width: 100%;
+      background: #e9e6dd;
+      z-index: 1;
+    }
+
+    .map-fallback {
+      height: 396px;
+      display: none;
+      place-items: center;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 20px;
+    }
+
+    .map-legend {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      z-index: 500;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      background: rgba(255, 253, 248, 0.94);
+      border: 1px solid var(--rule);
+      border-radius: 7px;
+      padding: 7px 10px;
+      font-size: 9.5px;
+      color: var(--ink-soft);
+      max-width: calc(100% - 24px);
+      backdrop-filter: blur(4px);
+    }
+
+    .map-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .map-legend i { width: 13px; height: 3px; border-radius: 99px; display: inline-block; }
+
+    .map-stamp {
+      position: absolute;
+      right: 12px;
+      top: 12px;
+      z-index: 500;
+      background: rgba(255, 253, 248, 0.94);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--muted);
+    }
+
+    .leaflet-control-attribution { font-size: 8px !important; }
+
+    .map-caption {
+      padding: 10px 18px;
+      border-top: 1px solid var(--rule);
+      font-size: 10.5px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .map-caption b { color: var(--ink); font-weight: 500; }
+    .map-caption .mono { font-size: 10px; }
+
+    /* ---------------- result summary ---------------- */
+    .summary-card { padding: 17px 20px; }
+
+    .summary-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .summary-kicker {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 5px;
+    }
+
+    .summary-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .summary-sub {
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .summary-window {
+      border-left: 2px solid var(--accent);
+      padding: 2px 0 2px 13px;
+      min-width: 190px;
+    }
+
+    .summary-window .label {
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .summary-window .time {
+      font-family: var(--mono);
+      font-size: 21px;
+      letter-spacing: -0.03em;
+      line-height: 1.25;
+    }
+
+    .summary-window .note { font-size: 9.5px; color: var(--muted); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--rule);
+      background: var(--card-alt);
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--ink-soft);
+    }
+
+    .chip.accent { border-color: #e5c9b9; background: var(--accent-soft); color: #7d3a20; }
+    .chip.green { border-color: #b5d5c7; background: var(--green-soft); color: #145a45; }
+
+    /* ---------------- route cards ---------------- */
+    .route-list { display: grid; gap: 12px; }
+
+    .route-card {
+      background: var(--card);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px 18px;
+      position: relative;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    .route-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--rule-strong);
+      transition: background 0.15s;
+    }
+
+    .route-card:hover { border-color: var(--rule-strong); }
+
+    .route-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), var(--shadow);
+    }
+
+    .route-card.selected::before { background: var(--accent); }
+
+    .route-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+    }
+
+    .route-ident { display: flex; gap: 12px; min-width: 0; }
+
+    .rank {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--faint);
+      padding-top: 2px;
+      flex: none;
+    }
+
+    .route-name {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.3;
+    }
+
+    .route-sub {
+      margin: 3px 0 0;
+      font-size: 9.5px;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+
+    .route-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+
+    .badge {
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-family: var(--mono);
+      font-size: 8.5px;
+      letter-spacing: 0.01em;
+      background: var(--card-alt);
+      border: 1px solid var(--rule);
+      color: var(--muted);
+    }
+
+    .badge.strong { background: var(--accent-soft); border-color: #e5c9b9; color: #7d3a20; }
+    .badge.green { background: var(--green-soft); border-color: #b5d5c7; color: #145a45; }
+
+    .score-block { text-align: right; flex: none; }
+    .score-block .score {
+      font-family: var(--mono);
+      font-size: 21px;
+      letter-spacing: -0.04em;
+      line-height: 1.1;
+    }
+    .score-block .score-label {
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--faint);
+    }
+
+    .route-metrics {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 4px;
+      margin: 14px 0 13px;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+      padding: 10px 0;
+    }
+
+    .metric { padding: 0 4px; border-right: 1px solid var(--rule); min-width: 0; }
+    .metric:last-child { border-right: 0; }
+
+    .metric-value {
+      display: block;
+      font-family: var(--mono);
+      font-size: 14px;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .metric-value small { font-size: 8.5px; color: var(--muted); letter-spacing: 0; margin-left: 2px; }
+    .metric-label {
+      display: block;
+      margin-top: 2px;
+      font-size: 8.5px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--faint);
+      white-space: nowrap;
+    }
+
+    .stack {
+      display: flex;
+      height: 9px;
+      border-radius: 99px;
+      overflow: hidden;
+      background: #ebe6da;
+    }
+
+    .stack span { display: block; height: 100%; transition: width 0.25s ease; }
+
+    .stack-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 6px;
+      font-size: 9px;
+      color: var(--muted);
+    }
+
+    .stack-legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .stack-legend i { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+    .stack-legend b { font-family: var(--mono); font-weight: 500; color: var(--ink-soft); }
+
+    .route-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+
+    .route-foot .modes { display: flex; flex-wrap: wrap; gap: 5px; }
+
+    .mode-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border-radius: 4px;
+      padding: 2px 7px;
+      border: 1px solid var(--rule);
+      background: var(--card-alt);
+      font-size: 9px;
+      color: var(--ink-soft);
+      white-space: nowrap;
+    }
+
+    .mode-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); display: inline-block; }
+
+    .route-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+
+    .prefer {
+      border: 1px solid var(--rule-strong);
+      background: transparent;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 9.5px;
+      color: var(--ink-soft);
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    .prefer:hover { background: var(--accent-soft); border-color: #d9b6a3; color: #7d3a20; }
+    .prefer.done { background: var(--green-soft); border-color: #b5d5c7; color: #145a45; }
+
+    .exam-inline {
+      margin-top: 11px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: #f8f1e4;
+      border: 1px solid #e8d7b4;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 20px;
+      font-size: 9.5px;
+      color: #6c531d;
+    }
+
+    .exam-inline b { font-family: var(--mono); font-weight: 600; color: #4e3a10; }
+
+    /* ---------------- comparison ---------------- */
+    .compare-card { padding: 18px 20px; }
+
+    .compare-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .compare-head h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+    .compare-head p { margin: 3px 0 0; font-size: 10.5px; color: var(--muted); max-width: 560px; }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .compare-cell { padding: 13px 15px; }
+    .compare-cell + .compare-cell { border-left: 1px solid var(--rule); }
+    .compare-cell.naive { background: var(--card-alt); }
+    .compare-cell.mulos { background: #fdf8f2; }
+
+    .compare-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 8.5px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .compare-label .tag {
+      font-family: var(--sans);
+      letter-spacing: 0;
+      text-transform: none;
+      font-size: 9px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #eae4d8;
+      color: var(--muted);
+    }
+
+    .compare-label .tag.own { background: var(--accent-soft); color: #7d3a20; }
+
+    .compare-route-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      margin: 0 0 8px;
+      line-height: 1.3;
+    }
+
+    .compare-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .compare-stats b {
+      display: block;
+      font-family: var(--mono);
+      font-size: 15px;
+      color: var(--ink);
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .compare-stats b small { font-size: 8px; color: var(--muted); margin-left: 2px; }
+
+    .compare-verdict {
+      margin-top: 12px;
+      border-top: 1px dashed var(--rule);
+      padding-top: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .compare-verdict p { margin: 0; font-size: 11px; color: var(--ink-soft); }
+    .compare-verdict p strong { font-weight: 600; }
+
+    .deltas { display: flex; flex-wrap: wrap; gap: 5px; }
+
+    .delta {
+      font-family: var(--mono);
+      font-size: 9px;
+      padding: 3px 7px;
+      border-radius: 4px;
+      border: 1px solid var(--rule);
+      background: var(--card);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .delta.good { border-color: #b5d5c7; background: var(--green-soft); color: #145a45; }
+    .delta.bad { border-color: #e5c9b9; background: var(--accent-soft); color: #7d3a20; }
+
+    /* ---------------- benchmark ---------------- */
+    .bench-card { overflow: hidden; }
+
+    .table-wrap { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+      min-width: 860px;
+    }
+
+    th {
+      text-align: left;
+      padding: 9px 12px;
+      background: var(--card-alt);
+      border-bottom: 1px solid var(--rule);
+      font-family: var(--mono);
+      font-size: 8.5px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: top;
+      color: var(--ink-soft);
+    }
+
+    tr:last-child td { border-bottom: 0; }
+    tbody tr:hover td { background: #fcfaf5; }
+
+    td.pair { min-width: 175px; }
+    td.pair b { display: block; font-weight: 500; color: var(--ink); font-size: 11px; }
+    td.pair span { display: block; color: var(--faint); font-size: 8.5px; margin-top: 2px; font-family: var(--mono); }
+
+    td.num { font-family: var(--mono); white-space: nowrap; }
+    td.num b { font-weight: 500; color: var(--ink); font-size: 12px; }
+    td.num small { font-size: 8px; color: var(--muted); }
+    td.num .sub { display: block; color: var(--muted); font-size: 9px; margin-top: 2px; }
+
+    .risk-down { color: var(--green); }
+    .risk-up { color: var(--accent); }
+
+    .bench-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      border-top: 1px solid var(--rule);
+      background: var(--card-alt);
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--muted);
+    }
+
+    .bench-foot .ok { color: var(--green); }
+    .bench-foot .stale { color: var(--amber); }
+
+    .ghost-btn {
+      border: 1px solid var(--rule-strong);
+      background: var(--card);
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 9.5px;
+      color: var(--ink-soft);
+    }
+
+    .ghost-btn:hover { background: var(--card-alt); }
+
+    /* ---------------- states ---------------- */
+    .empty-state {
+      border: 1px dashed var(--rule-strong);
+      border-radius: var(--radius);
+      background: rgba(255, 253, 248, 0.5);
+      padding: 34px 24px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .empty-state .big {
+      font-family: var(--mono);
+      font-size: 26px;
+      letter-spacing: -0.05em;
+      color: var(--rule-strong);
+      margin-bottom: 8px;
+    }
+
+    .empty-state strong { display: block; color: var(--ink-soft); font-size: 12px; margin-bottom: 3px; font-weight: 500; }
+    .empty-state span { font-size: 10.5px; }
+
+    .error-box {
+      border: 1px solid #e5c9b9;
+      background: #fbeee7;
+      color: #7d3a20;
+      border-radius: var(--radius);
+      padding: 13px 16px;
+      font-size: 11px;
+      display: none;
+    }
+
+    .error-box.show { display: block; }
+
+    .loading-veil {
+      position: relative;
+    }
+
+    .loading-veil::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: rgba(244, 241, 233, 0.52);
+      backdrop-filter: blur(1px);
+      border-radius: inherit;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .spinner {
+      width: 12px;
+      height: 12px;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      display: inline-block;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 4000;
+      background: var(--ink);
+      color: #fffdf8;
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-size: 11px;
+      max-width: 340px;
+      box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.55);
+      transform: translateY(14px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      line-height: 1.4;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast b { color: #ffd9c9; font-weight: 600; }
+
+    footer {
+      border-top: 1px solid var(--rule-strong);
+      padding: 20px 0 34px;
+      color: var(--muted);
+      font-size: 10px;
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    footer .mono { font-size: 9px; }
+
+    @media (max-width: 1120px) {
+      .layout { grid-template-columns: 1fr; }
+      .controls { position: static; }
+      .route-metrics { grid-template-columns: repeat(3, 1fr); row-gap: 10px; }
+      .metric:nth-child(3n) { border-right: 0; }
+    }
+
+    @media (max-width: 700px) {
+      .shell { padding: 0 16px; }
+      .masthead-inner { flex-direction: column; align-items: flex-start; gap: 14px; padding-top: 20px; }
+      .status-cluster { justify-content: flex-start; }
+      .brand { gap: 12px; }
+      .wordmark { font-size: 24px; }
+      .brand-copy h1 { font-size: 15px; }
+      .edition-strip { flex-direction: column; gap: 3px; }
+      #map, .map-fallback { height: 300px; }
+      .compare-grid { grid-template-columns: 1fr; }
+      .compare-cell + .compare-cell { border-left: 0; border-top: 1px solid var(--rule); }
+      .route-metrics { grid-template-columns: repeat(3, 1fr); }
+      .route-top { flex-direction: column; }
+      .score-block { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell">
+      <div class="masthead-inner">
+        <div class="brand">
+          <div class="wordmark">MUL<span>·</span>OS</div>
+          <div class="brand-copy">
+            <h1>Mobility Unification Layer</h1>
+            <p>Preference-driven multimodal routing over a layered Delhi NCR graph. Pareto frontiers, not a single “best” route.</p>
+          </div>
+        </div>
+        <div class="status-cluster">
+          <span class="pill simulated" id="live-pill" title="GTFS-Realtime status">
+            <span class="dot"></span><span id="live-pill-text">FEED · CONNECTING</span>
+          </span>
+          <span class="pill local" title="The server stores no weights or trip history">
+            <span class="dot"></span>STATELESS SERVER
+          </span>
+        </div>
+      </div>
+      <div class="edition-strip">
+        <span>Research dashboard · Delhi NCR MVP · 35 nodes · 4 objectives</span>
+        <span class="stamp mono" id="clock">IST —:—</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <main class="layout">
+      <aside class="panel controls" aria-label="Routing controls">
+        <div class="panel-block">
+          <div class="eyebrow"><h2>Journey</h2><span class="index">01</span></div>
+          <div class="od-row">
+            <div class="field">
+              <label for="source">From</label>
+              <div class="select-wrap"><select id="source" aria-label="Source station"></select></div>
+            </div>
+            <button class="swap" id="swap-btn" type="button" title="Swap origin and destination" aria-label="Swap origin and destination">⇄</button>
+            <div class="field">
+              <label for="target">To</label>
+              <div class="select-wrap"><select id="target" aria-label="Destination station"></select></div>
+            </div>
+          </div>
+          <div class="presets" id="presets" aria-label="Quick Delhi presets"></div>
+        </div>
+
+        <div class="panel-block">
+          <div class="eyebrow"><h2>Time &amp; weather</h2><span class="index">02</span></div>
+          <div class="segmented" id="regime-control" role="group" aria-label="Time of day">
+            <button type="button" data-regime="peak_morning" class="active">Peak<small>08–11</small></button>
+            <button type="button" data-regime="afternoon">Afternoon<small>12–17</small></button>
+            <button type="button" data-regime="late_night">Late night<small>22–06</small></button>
+          </div>
+          <div class="toggle-row" style="margin-top: 6px;">
+            <div class="toggle-copy">
+              <strong>Monsoon conditions</strong>
+              <small>Surface &amp; underpass penalties · metro unaffected</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="weather-toggle" aria-label="Toggle monsoon weather" />
+              <span class="track"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="eyebrow"><h2>Hard deadline</h2><span class="index">03</span></div>
+          <div class="toggle-row" style="padding-top: 0;">
+            <div class="toggle-copy">
+              <strong>Exam / deadline mode</strong>
+              <small>Asymmetric tail-risk buffer &amp; transfer coupling</small>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="exam-toggle" aria-label="Toggle exam deadline mode" />
+              <span class="track"></span>
+            </label>
+          </div>
+          <div class="exam-fields" id="exam-fields" hidden>
+            <div class="field">
+              <label for="target-arrival">Arrive by</label>
+              <input type="time" id="target-arrival" value="09:30" />
+            </div>
+            <div class="field">
+              <label for="tolerance">Tolerance</label>
+              <div class="select-wrap">
+                <select id="tolerance">
+                  <option value="strict_exam">Strict exam</option>
+                  <option value="flexible">Flexible</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="eyebrow"><h2>Preference field</h2><span class="index">04</span></div>
+          <div id="sliders">
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="w-time">Time</label>
+                <output id="w-time-out" for="w-time"><b>40</b>%</output>
+              </div>
+              <input id="w-time" data-weight="time" type="range" min="0" max="100" value="40" style="--c: var(--time)" />
+              <div class="slider-hint">Door-to-door minutes, including waits</div>
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="w-fare">Fare</label>
+                <output id="w-fare-out" for="w-fare"><b>15</b>%</output>
+              </div>
+              <input id="w-fare" data-weight="fare" type="range" min="0" max="100" value="15" style="--c: var(--fare)" />
+              <div class="slider-hint">Metro, DTC and ONDC auto rupees</div>
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="w-comfort">Safety &amp; comfort</label>
+                <output id="w-comfort-out" for="w-comfort"><b>25</b>%</output>
+              </div>
+              <input id="w-comfort" data-weight="comfort" type="range" min="0" max="100" value="25" style="--c: var(--comfort)" />
+              <div class="slider-hint">Crowding exposure and personal safety</div>
+            </div>
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="w-road">Road quality</label>
+                <output id="w-road-out" for="w-road"><b>20</b>%</output>
+              </div>
+              <input id="w-road" data-weight="road" type="range" min="0" max="100" value="20" style="--c: var(--road)" />
+              <div class="slider-hint">Surface, underpass and schedule variance risk</div>
+            </div>
+          </div>
+          <div class="weight-note">
+            <span>Normalised per request · no profile stored</span>
+            <button class="link-btn" id="reset-weights" type="button">Reset</button>
+          </div>
+          <div class="local-badge" id="local-badge">
+            <span class="lock">⌂</span>
+            <span>Stateless Server · Preferences Adapted Locally</span>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <button class="plan-btn" id="plan-btn" type="button">
+            <span id="plan-btn-text">Compute Pareto routes</span>
+            <span class="arrow">→</span>
+          </button>
+          <p class="method-note">
+            NAMOA*-style label setting over <span class="mono">[time, fare, discomfort, risk]</span>.
+            Only strictly non-dominated journeys are shown.
+          </p>
+        </div>
+      </aside>
+
+      <section class="workspace">
+        <div class="error-box" id="error-box" role="alert"></div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Route geography</h2>
+              <p>Selected frontier journey, colour-coded by mode. Faint lines are other non-dominated options.</p>
+            </div>
+            <div class="meta" id="map-meta">Delhi NCR · base graph</div>
+          </div>
+          <div class="map-wrap">
+            <div id="map"></div>
+            <div class="map-fallback" id="map-fallback">The interactive map needs the Leaflet CDN. All routing data is still available below.</div>
+            <div class="map-legend" id="map-legend"></div>
+            <div class="map-stamp mono">OSM · CARTO</div>
+          </div>
+          <div class="map-caption" id="map-caption">
+            <span>Waiting for a journey.</span>
+            <span class="mono" id="map-caption-meta"></span>
+          </div>
+        </div>
+
+        <div class="card summary-card" id="summary-card" hidden></div>
+
+        <div id="route-list" class="route-list" aria-live="polite"></div>
+
+        <div class="card compare-card" id="compare-card" hidden></div>
+
+        <div class="card bench-card">
+          <div class="card-head">
+            <div>
+              <h2>Baseline benchmark · five Delhi NCR OD pairs</h2>
+              <p>Naive ETA-only routing versus MUL-OS balanced weights versus MUL-OS exam-safe.</p>
+            </div>
+            <button class="ghost-btn" id="bench-refresh" type="button">Run benchmark</button>
+          </div>
+          <div class="table-wrap">
+            <table aria-label="Naive versus MUL-OS benchmark">
+              <thead>
+                <tr>
+                  <th>OD pair</th>
+                  <th>Naive ETA</th>
+                  <th>MUL-OS balanced</th>
+                  <th>Δ risk</th>
+                  <th>Exam buffer</th>
+                  <th>Safe departure</th>
+                </tr>
+              </thead>
+              <tbody id="bench-body">
+                <tr><td colspan="6" style="color: var(--muted);">Running benchmark…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="bench-foot" id="bench-foot">
+            <span>Waiting for benchmark…</span>
+            <span class="mono">p95 target &lt; 150 ms</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div>
+        <div><strong style="color: var(--ink-soft); font-weight: 500;">MUL-OS</strong> · architectural RFC v0.2 · Delhi NCR demonstration</div>
+        <div class="mono" style="margin-top: 4px;">No accounts · no stored trips · weights live in your browser</div>
+      </div>
+      <div style="max-width: 520px; text-align: right;">
+        Next: Rust (PyO3) core for city-scale GTFS Pareto search. Static DMRC/DTC feeds are cached in <span class="mono">data/</span>.
+      </div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script>
+    "use strict";
+
+    const WEIGHT_KEY = "mulos.weights.v1";
+    const DEFAULT_WEIGHTS = { time: 0.40, fare: 0.15, comfort: 0.25, road: 0.20 };
+    const OBJECTIVES = [
+      { key: "time", label: "Time", color: "var(--time)" },
+      { key: "fare", label: "Fare", color: "var(--fare)" },
+      { key: "comfort", label: "Crowd / safety", color: "var(--comfort)" },
+      { key: "road", label: "Surface / variance", color: "var(--road)" }
+    ];
+    const MODE_FALLBACK = {
+      metro: { label: "DMRC metro", color: "#2f6edb" },
+      bus: { label: "DTC bus", color: "#d97706" },
+      ondc_auto: { label: "ONDC auto", color: "#7c3aed" },
+      walk: { label: "Walk", color: "#64748b" }
+    };
+    const REGIME_LABEL = {
+      peak_morning: "Peak morning",
+      afternoon: "Afternoon",
+      late_night: "Late night"
+    };
+
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+    const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+    const num = (value, digits = 0) => Number(value ?? 0).toLocaleString("en-IN", {
+      maximumFractionDigits: digits,
+      minimumFractionDigits: 0
+    });
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+    const state = {
+      meta: null,
+      modes: MODE_FALLBACK,
+      weights: loadWeights(),
+      source: null,
+      target: null,
+      timeRegime: "peak_morning",
+      weather: "normal",
+      exam: false,
+      targetArrival: "09:30",
+      tolerance: "strict_exam",
+      result: null,
+      selectedId: null,
+      adapted: new Set(),
+      requestToken: 0,
+      benchmarkStale: false,
+      map: null,
+      routeLayer: null,
+      tileLayer: null,
+      toastTimer: null
+    };
+
+    /* ------------------------------------------------------------------ */
+    /* weights: browser-only state                                         */
+    /* ------------------------------------------------------------------ */
+    function loadWeights() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(WEIGHT_KEY) || "null");
+        if (!raw || typeof raw !== "object") return { ...DEFAULT_WEIGHTS };
+        const weights = {};
+        for (const key of Object.keys(DEFAULT_WEIGHTS)) {
+          const value = Number(raw[key]);
+          weights[key] = Number.isFinite(value) ? clamp(value, 0, 1) : DEFAULT_WEIGHTS[key];
+        }
+        return weights;
+      } catch (error) {
+        return { ...DEFAULT_WEIGHTS };
+      }
+    }
+
+    function saveWeights() {
+      try {
+        localStorage.setItem(WEIGHT_KEY, JSON.stringify(state.weights));
+      } catch (error) {
+        /* private mode: preferences stay in memory */
+      }
+    }
+
+    function weightsTotal() {
+      return Object.values(state.weights).reduce((sum, value) => sum + Math.max(0, value), 0) || 1;
+    }
+
+    function syncWeightUI() {
+      const total = weightsTotal();
+      for (const objective of OBJECTIVES) {
+        const input = $(`#w-${objective.key}`);
+        const output = $(`#w-${objective.key}-out`);
+        if (!input || !output) continue;
+        const percent = state.weights[objective.key] * 100;
+        input.value = String(Math.round(percent));
+        input.style.setProperty("--fill", `${percent}%`);
+        output.innerHTML = `<b>${Math.round((state.weights[objective.key] / total) * 100)}</b>%`;
+      }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* API helpers                                                         */
+    /* ------------------------------------------------------------------ */
+    async function api(path, options = {}) {
+      const response = await fetch(path, {
+        headers: { "Content-Type": "application/json" },
+        ...options
+      });
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        payload = null;
+      }
+      if (!response.ok) {
+        const detail = payload && payload.detail ? payload.detail : `HTTP ${response.status}`;
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      return payload;
+    }
+
+    function showToast(message) {
+      const toast = $("#toast");
+      toast.innerHTML = message;
+      toast.classList.add("show");
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => toast.classList.remove("show"), 4200);
+    }
+
+    function showError(message) {
+      const box = $("#error-box");
+      if (!message) {
+        box.classList.remove("show");
+        box.textContent = "";
+        return;
+      }
+      box.textContent = message;
+      box.classList.add("show");
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* boot                                                                */
+    /* ------------------------------------------------------------------ */
+    document.addEventListener("DOMContentLoaded", init);
+
+    async function init() {
+      bindControls();
+      initMap();
+      updateClock();
+      setInterval(updateClock, 30000);
+      syncWeightUI();
+      renderLegend();
+
+      try {
+        state.meta = await api("/api/nodes");
+        state.modes = state.meta.modes || MODE_FALLBACK;
+        fillNodeSelects();
+        renderPresets();
+        applyPreset(state.meta.presets[0]);
+        renderLegend();
+      } catch (error) {
+        showError(`Could not load the Delhi graph: ${error.message}`);
+        return;
+      }
+
+      await Promise.allSettled([
+        loadRealtime(),
+        planRoute({ quiet: true }),
+        loadBenchmark()
+      ]);
+    }
+
+    function updateClock() {
+      const text = new Date().toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      });
+      const clock = $("#clock");
+      if (clock) clock.textContent = `IST ${text}`;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* controls                                                             */
+    /* ------------------------------------------------------------------ */
+    function bindControls() {
+      $("#source").addEventListener("change", (event) => {
+        state.source = event.target.value;
+        markBenchmarkStale();
+        debounceRoute();
+      });
+      $("#target").addEventListener("change", (event) => {
+        state.target = event.target.value;
+        markBenchmarkStale();
+        debounceRoute();
+      });
+      $("#swap-btn").addEventListener("click", () => {
+        const source = state.source;
+        state.source = state.target;
+        state.target = source;
+        $("#source").value = state.source;
+        $("#target").value = state.target;
+        debounceRoute(0);
+      });
+      $("#plan-btn").addEventListener("click", () => planRoute({ scroll: true }));
+
+      for (const button of $$("#regime-control button")) {
+        button.addEventListener("click", () => {
+          state.timeRegime = button.dataset.regime;
+          $$("#regime-control button").forEach((item) => item.classList.toggle("active", item === button));
+          markBenchmarkStale();
+          debounceRoute(0);
+        });
+      }
+
+      $("#weather-toggle").addEventListener("change", (event) => {
+        state.weather = event.target.checked ? "monsoon" : "normal";
+        markBenchmarkStale();
+        debounceRoute(0);
+      });
+
+      $("#exam-toggle").addEventListener("change", (event) => {
+        state.exam = event.target.checked;
+        $("#exam-fields").hidden = !state.exam;
+        debounceRoute(0);
+      });
+
+      $("#target-arrival").addEventListener("change", (event) => {
+        state.targetArrival = event.target.value || "09:30";
+        debounceRoute();
+      });
+
+      $("#tolerance").addEventListener("change", (event) => {
+        state.tolerance = event.target.value;
+        debounceRoute();
+      });
+
+      for (const slider of $$("#sliders input[type=range]")) {
+        slider.addEventListener("input", () => {
+          const key = slider.dataset.weight;
+          state.weights[key] = Number(slider.value) / 100;
+          syncWeightUI();
+          saveWeights();
+          debounceRoute(280);
+        });
+      }
+
+      $("#reset-weights").addEventListener("click", () => {
+        state.weights = { ...DEFAULT_WEIGHTS };
+        saveWeights();
+        syncWeightUI();
+        planRoute({ quiet: true });
+        showToast("Preference field reset to the editorial default. Still entirely local.");
+      });
+
+      $("#bench-refresh").addEventListener("click", () => loadBenchmark(true));
+
+      $("#presets").addEventListener("click", (event) => {
+        const button = event.target.closest(".preset");
+        if (!button) return;
+        const preset = (state.meta?.presets || []).find((item) => item.id === button.dataset.preset);
+        if (preset) {
+          applyPreset(preset);
+          markBenchmarkStale();
+          planRoute({ scroll: true });
+        }
+      });
+    }
+
+    let routeDebounce = null;
+    function debounceRoute(delay = 350) {
+      clearTimeout(routeDebounce);
+      routeDebounce = setTimeout(() => planRoute({ quiet: true }), delay);
+    }
+
+    function fillNodeSelects() {
+      const zones = new Map();
+      for (const node of state.meta.nodes) {
+        if (!zones.has(node.zone)) zones.set(node.zone, []);
+        zones.get(node.zone).push(node);
+      }
+      const fill = (select) => {
+        select.innerHTML = "";
+        for (const [zone, nodes] of Array.from(zones.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+          const group = document.createElement("optgroup");
+          group.label = zone;
+          for (const node of nodes) {
+            const option = document.createElement("option");
+            option.value = node.id;
+            option.textContent = node.name;
+            group.appendChild(option);
+          }
+          select.appendChild(group);
+        }
+      };
+      fill($("#source"));
+      fill($("#target"));
+    }
+
+    function renderPresets() {
+      const container = $("#presets");
+      container.innerHTML = "";
+      (state.meta?.presets || []).slice(0, 3).forEach((preset) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "preset";
+        button.dataset.preset = preset.id;
+        button.textContent = preset.label;
+        button.title = preset.note || preset.label;
+        container.appendChild(button);
+      });
+    }
+
+    function applyPreset(preset) {
+      if (!preset) return;
+      state.source = preset.source;
+      state.target = preset.target;
+      $("#source").value = preset.source;
+      $("#target").value = preset.target;
+      $$("#presets .preset").forEach((button) => {
+        button.classList.toggle("active", button.dataset.preset === preset.id);
+      });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* routing                                                              */
+    /* ------------------------------------------------------------------ */
+    async function planRoute({ scroll = false, quiet = false } = {}) {
+      if (!state.source || !state.target) return;
+      if (state.source === state.target) {
+        showError("Choose two different stations — a journey needs a real origin and destination.");
+        return;
+      }
+      showError("");
+      const token = ++state.requestToken;
+      const button = $("#plan-btn");
+      const label = $("#plan-btn-text");
+      button.disabled = true;
+      label.innerHTML = '<span class="spinner"></span>&nbsp; Extracting frontier';
+      $("#route-list").classList.add("loading-veil");
+
+      const body = {
+        source: state.source,
+        target: state.target,
+        weights: state.weights,
+        time_regime: state.timeRegime,
+        weather_regime: state.weather,
+        exam_mode: state.exam,
+        target_arrival_time: state.exam ? state.targetArrival : null,
+        lateness_tolerance: state.exam ? state.tolerance : "flexible"
+      };
+
+      try {
+        const result = await api("/api/route", { method: "POST", body: JSON.stringify(body) });
+        if (token !== state.requestToken) return;
+        state.result = result;
+        state.selectedId = result.recommended_route_id;
+        renderSummary();
+        renderRoutes();
+        renderMap();
+        renderComparison();
+        if (scroll) $("#summary-card").scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (error) {
+        if (token !== state.requestToken) return;
+        showError(`Routing failed: ${error.message}`);
+        state.result = null;
+        state.selectedId = null;
+        $("#summary-card").hidden = true;
+        $("#compare-card").hidden = true;
+        $("#route-list").innerHTML = "";
+        if (state.routeLayer) state.routeLayer.clearLayers();
+        $("#map-caption").innerHTML = '<span>No journey selected.</span><span class="mono"></span>';
+        if (!quiet) showToast("<b>Routing failed.</b> " + esc(error.message));
+      } finally {
+        if (token === state.requestToken) {
+          button.disabled = false;
+          label.textContent = "Compute Pareto routes";
+          $("#route-list").classList.remove("loading-veil");
+        }
+      }
+    }
+
+    function renderSummary() {
+      const result = state.result;
+      const card = $("#summary-card");
+      if (!result) {
+        card.hidden = true;
+        return;
+      }
+      const route = result.routes.find((item) => item.id === result.recommended_route_id) || result.routes[0];
+      const isExam = result.exam.enabled;
+      const departWindow = route.exam.window;
+      const meta = result.meta;
+      const realtime = result.realtime || {};
+      const sourceName = result.source.name;
+      const targetName = result.target.name;
+
+      const chips = [
+        `<span class="chip">${esc(REGIME_LABEL[result.context.time_regime] || result.context.time_regime)}</span>`,
+        `<span class="chip ${result.context.weather_regime === "monsoon" ? "accent" : ""}">${result.context.weather_regime === "monsoon" ? "Monsoon" : "Clear weather"}</span>`,
+        `<span class="chip">Frontier ${num(meta.frontier_size)} · shown ${num(route ? result.routes.length : 0)}</span>`,
+        `<span class="chip">${esc(meta.elapsed_ms)} ms compute</span>`,
+        `<span class="chip ${realtime.source === "live" ? "green" : ""}">${esc(realtime.source || "simulated")} feed</span>`
+      ];
+      if (isExam) chips.push(`<span class="chip accent">Strict tail buffer ${num(route.exam.buffer_min, 1)} min</span>`);
+
+      const windowHtml = isExam
+        ? `<div class="summary-window">
+             <div class="label">Safe departure · ${esc(result.exam.tolerance === "strict_exam" ? "strict" : "flexible")}</div>
+             <div class="time">${esc(departWindow.recommended_departure_display)}–${esc(departWindow.latest_departure)}</div>
+             <div class="note">Arrive by ${esc(departWindow.target_arrival_display)} · ${num(departWindow.buffer_min, 1)} min buffer</div>
+           </div>`
+        : `<div class="summary-window">
+             <div class="label">Weighted recommendation</div>
+             <div class="time">${num(route.metrics.time_min)} min</div>
+             <div class="note">₹${num(route.metrics.fare_inr)} · ${esc(route.label)}</div>
+           </div>`;
+
+      card.hidden = false;
+      card.innerHTML = `
+        <div class="summary-top">
+          <div style="min-width: 0;">
+            <div class="summary-kicker">Recommended under your weights</div>
+            <h2 class="summary-title">${esc(sourceName)} → ${esc(targetName)}</h2>
+            <p class="summary-sub">${esc(route.label)} · ${route.metrics.transfers} transfer${route.metrics.transfers === 1 ? "" : "s"} · ${num(route.metrics.walking_min)} min walking</p>
+            <div class="chips">${chips.join("")}</div>
+          </div>
+          ${windowHtml}
+        </div>`;
+    }
+
+    function renderRoutes() {
+      const container = $("#route-list");
+      const result = state.result;
+      if (!result || !result.routes.length) {
+        container.innerHTML = "";
+        return;
+      }
+
+      container.innerHTML = result.routes.map((route, index) => routeCard(route, index)).join("");
+
+      container.querySelectorAll(".route-card").forEach((card) => {
+        card.addEventListener("click", (event) => {
+          if (event.target.closest("button")) return;
+          state.selectedId = card.dataset.routeId;
+          $$(".route-card").forEach((item) => item.classList.toggle("selected", item.dataset.routeId === state.selectedId));
+          renderMap();
+        });
+      });
+
+      container.querySelectorAll(".prefer").forEach((button) => {
+        button.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const route = result.routes.find((item) => item.id === button.dataset.routeId);
+          if (route) adaptWeights(route);
+        });
+      });
+
+      const selected = container.querySelector(`.route-card[data-route-id="${state.selectedId}"]`);
+      if (selected) selected.classList.add("selected");
+    }
+
+    function routeCard(route, index) {
+      const metrics = route.metrics;
+      const isSelected = route.id === state.selectedId;
+      const isAdapted = state.adapted.has(route.id);
+      const badges = (route.badges || []).map((badge) =>
+        `<span class="badge ${badge === "Your weighted pick" || badge === "Balanced pick" ? "strong" : badge === "Lowest risk" || badge === "Calmest" ? "green" : ""}">${esc(badge)}</span>`
+      ).join("");
+      const modes = (route.modes_used || []).map((mode) => {
+        const meta = state.modes[mode] || MODE_FALLBACK[mode] || { label: mode, color: "#64748b" };
+        return `<span class="mode-chip" style="--c:${meta.color}"><i></i>${esc(meta.label)}</span>`;
+      }).join("");
+
+      const stack = OBJECTIVES.map((objective) => {
+        const percent = Number(route.contributions[objective.key] || 0);
+        return `<span style="width:${percent}%; background:${objective.color}" title="${objective.label} ${percent}%"></span>`;
+      }).join("");
+      const legend = OBJECTIVES.map((objective) =>
+        `<span><i style="background:${objective.color}"></i>${objective.label} <b>${num(route.contributions[objective.key], 0)}%</b></span>`
+      ).join("");
+
+      const examBlock = state.result?.exam?.enabled
+        ? `<div class="exam-inline">
+             <span>Tail buffer <b>${num(route.exam.buffer_min, 1)} min</b></span>
+             <span>Leave <b>${esc(route.exam.window.recommended_departure_display)}</b></span>
+             <span>Latest <b>${esc(route.exam.window.latest_departure)}</b></span>
+             <span>Target <b>${esc(route.exam.window.target_arrival_display)}</b></span>
+           </div>`
+        : "";
+
+      return `
+        <article class="route-card ${isSelected ? "selected" : ""}" data-route-id="${esc(route.id)}" tabindex="0" aria-label="${esc(route.label)}">
+          <div class="route-top">
+            <div class="route-ident">
+              <div class="rank mono">${String(index + 1).padStart(2, "0")}</div>
+              <div style="min-width: 0;">
+                <h3 class="route-name">${esc(route.label)}</h3>
+                <p class="route-sub">${esc(route.lines_used.join(" · ") || "surface only")} · ${metrics.transfers} transfer${metrics.transfers === 1 ? "" : "s"}</p>
+                <div class="route-badges">${badges}</div>
+              </div>
+            </div>
+            <div class="score-block">
+              <div class="score">${num(route.score, 1)}</div>
+              <div class="score-label">weighted cost</div>
+            </div>
+          </div>
+
+          <div class="route-metrics">
+            <div class="metric"><span class="metric-value">${num(metrics.time_min)}<small>min</small></span><span class="metric-label">Time</span></div>
+            <div class="metric"><span class="metric-value">₹${num(metrics.fare_inr)}</span><span class="metric-label">Fare</span></div>
+            <div class="metric"><span class="metric-value">${num(metrics.discomfort)}</span><span class="metric-label">Crowd / safety</span></div>
+            <div class="metric"><span class="metric-value">${num(metrics.risk, 1)}</span><span class="metric-label">Surface / variance</span></div>
+            <div class="metric"><span class="metric-value">${num(metrics.walking_min)}<small>min</small></span><span class="metric-label">Walking</span></div>
+            <div class="metric"><span class="metric-value">${metrics.transfers}</span><span class="metric-label">Transfers</span></div>
+          </div>
+
+          ${examBlock}
+
+          <div class="stack" role="img" aria-label="Score decomposition: ${legend.replace(/<[^>]+>/g, " ")}">${stack}</div>
+          <div class="stack-legend">${legend}</div>
+
+          <div class="route-foot">
+            <div class="modes">${modes}</div>
+            <div class="route-actions">
+              ${isAdapted ? '<span class="badge green">Preferences adapted locally</span>' : ""}
+              <button class="prefer ${isAdapted ? "done" : ""}" type="button" data-route-id="${esc(route.id)}">
+                ${isAdapted ? "✓ Adapted locally" : "Prefer this route ↗"}
+              </button>
+            </div>
+          </div>
+        </article>`;
+    }
+
+    function renderComparison() {
+      const card = $("#compare-card");
+      const result = state.result;
+      if (!result) {
+        card.hidden = true;
+        return;
+      }
+      const naive = result.naive;
+      const preferred = result.routes.find((item) => item.id === result.recommended_route_id) || result.routes[0];
+      const delta = result.comparison.delta;
+      const deltas = [
+        delta.time_min ? `<span class="delta ${delta.time_min < 0 ? "good" : "bad"}">${delta.time_min > 0 ? "+" : ""}${num(delta.time_min)} min</span>` : "",
+        delta.fare_inr ? `<span class="delta ${delta.fare_inr < 0 ? "good" : "bad"}">${delta.fare_inr > 0 ? "+" : ""}₹${num(delta.fare_inr)}</span>` : "",
+        delta.risk ? `<span class="delta ${delta.risk < 0 ? "good" : "bad"}">${delta.risk > 0 ? "+" : ""}${num(delta.risk, 1)} risk</span>` : "",
+        delta.discomfort ? `<span class="delta ${delta.discomfort < 0 ? "good" : "bad"}">${delta.discomfort > 0 ? "+" : ""}${num(delta.discomfort, 1)} discomfort</span>` : ""
+      ].filter(Boolean).join("");
+
+      card.hidden = false;
+      card.innerHTML = `
+        <div class="compare-head">
+          <div>
+            <h2>Naive ETA versus MUL-OS</h2>
+            <p>Standard maps optimise a single number. Your weighted pick is evaluated across time, fare, crowding/safety, and road/variance risk.</p>
+          </div>
+          <span class="chip ${result.comparison.score_saving_pct > 0 ? "green" : ""}">${num(result.comparison.score_saving_pct, 1)}% weighted saving</span>
+        </div>
+        <div class="compare-grid">
+          <div class="compare-cell naive">
+            <div class="compare-label"><span>Fastest ETA only</span><span class="tag">Standard maps</span></div>
+            <p class="compare-route-name">${esc(naive.label)}</p>
+            <div class="compare-stats">
+              <span><b>${num(naive.metrics.time_min)}<small>min</small></b>Time</span>
+              <span><b>₹${num(naive.metrics.fare_inr)}</b>Fare</span>
+              <span><b>${num(naive.metrics.risk, 1)}</b>Risk</span>
+              <span><b>${num(naive.metrics.discomfort)}</b>Comfort cost</span>
+            </div>
+          </div>
+          <div class="compare-cell mulos">
+            <div class="compare-label"><span>Your weighted choice</span><span class="tag own">MUL-OS</span></div>
+            <p class="compare-route-name">${esc(preferred.label)}</p>
+            <div class="compare-stats">
+              <span><b>${num(preferred.metrics.time_min)}<small>min</small></b>Time</span>
+              <span><b>₹${num(preferred.metrics.fare_inr)}</b>Fare</span>
+              <span><b>${num(preferred.metrics.risk, 1)}</b>Risk</span>
+              <span><b>${num(preferred.metrics.discomfort)}</b>Comfort cost</span>
+            </div>
+          </div>
+        </div>
+        <div class="compare-verdict">
+          <p><strong>${esc(result.comparison.headline)}</strong></p>
+          <div class="deltas">${deltas || '<span class="delta">Identical frontier route</span>'}</div>
+        </div>`;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* local preference adaptation                                         */
+    /* ------------------------------------------------------------------ */
+    function adaptWeights(route) {
+      const routes = state.result?.routes || [];
+      if (!routes.length) return;
+
+      const dimensions = {
+        time: (item) => item.metrics.time_min,
+        fare: (item) => item.metrics.fare_inr,
+        comfort: (item) => item.metrics.discomfort,
+        road: (item) => item.metrics.risk
+      };
+
+      const next = { ...state.weights };
+      for (const [key, read] of Object.entries(dimensions)) {
+        const values = routes.map(read);
+        const min = Math.min(...values);
+        const max = Math.max(...values);
+        const value = read(route);
+        const goodness = max - min > 1e-6 ? (max - value) / (max - min) : 0.5;
+        next[key] = clamp(state.weights[key] + 0.10 * (goodness - 0.5), 0.02, 0.8);
+      }
+      const total = Object.values(next).reduce((sum, value) => sum + value, 0);
+      for (const key of Object.keys(next)) next[key] /= total;
+
+      state.weights = next;
+      state.adapted.add(route.id);
+      saveWeights();
+      syncWeightUI();
+      $("#local-badge").classList.add("is-active");
+      showToast("<b>Preferences adapted locally.</b> Your weight vector lives in localStorage — the server received only this ephemeral query.");
+      planRoute({ quiet: true });
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* map                                                                  */
+    /* ------------------------------------------------------------------ */
+    function initMap() {
+      const mapElement = $("#map");
+      if (!mapElement) return;
+      if (!window.L) {
+        mapElement.style.display = "none";
+        $("#map-fallback").style.display = "grid";
+        return;
+      }
+      state.map = L.map("map", {
+        zoomControl: true,
+        scrollWheelZoom: false,
+        attributionControl: true
+      }).setView([28.61, 77.22], 10.6);
+
+      state.tileLayer = L.tileLayer(
+        "https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png?key=cb1_5huu_1_99c08fbcf6707f7b86d7b1f6",
+        {
+          maxZoom: 20,
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+        }
+      ).addTo(state.map);
+
+      state.routeLayer = L.layerGroup().addTo(state.map);
+      state.map.on("click", () => state.map.scrollWheelZoom.enable());
+      state.map.on("mouseout", () => state.map.scrollWheelZoom.disable());
+    }
+
+    function renderLegend() {
+      const legend = $("#map-legend");
+      if (!legend) return;
+      legend.innerHTML = Object.values(state.modes).map((mode) =>
+        `<span><i style="background:${mode.color}"></i>${esc(mode.label)}</span>`
+      ).join("");
+    }
+
+    function renderMap() {
+      if (!state.map || !window.L || !state.routeLayer) return;
+      state.routeLayer.clearLayers();
+      const result = state.result;
+      if (!result) return;
+
+      const selected = result.routes.find((item) => item.id === state.selectedId) || result.routes[0];
+      const allPoints = [];
+
+      for (const route of result.routes) {
+        const isSelected = route.id === selected.id;
+        const color = isSelected ? null : "#a9a397";
+        for (const segment of route.segments) {
+          const points = [
+            [segment.from.lat, segment.from.lon],
+            [segment.to.lat, segment.to.lon]
+          ];
+          allPoints.push(points[0], points[1]);
+          const modeMeta = state.modes[segment.mode] || MODE_FALLBACK[segment.mode] || { color: "#64748b" };
+          const line = L.polyline(points, {
+            color: isSelected ? modeMeta.color : color,
+            weight: isSelected ? (segment.mode === "walk" ? 3 : 5) : 2,
+            opacity: isSelected ? 0.92 : 0.18,
+            dashArray: segment.mode === "walk" ? "2 6" : null,
+            lineCap: "round",
+            interactive: isSelected
+          });
+          if (isSelected) {
+            line.bindPopup(
+              `<strong>${esc(segment.line)}</strong><br>${num(segment.time_min, 1)} min · ₹${num(segment.fare_inr)}<br>` +
+              `<span style="color:#6f6d64">${esc(segment.from.name)} → ${esc(segment.to.name)}</span>`
+            );
+          }
+          line.addTo(state.routeLayer);
+        }
+      }
+      const start = selected.nodes[0];
+      const end = selected.nodes[selected.nodes.length - 1];
+      L.circleMarker([start.lat, start.lon], {
+        radius: 7, color: "#145a45", weight: 2, fillColor: "#fffdf8", fillOpacity: 1
+      }).addTo(state.routeLayer).bindPopup(`<strong>Origin</strong><br>${esc(start.name)}`);
+      L.circleMarker([end.lat, end.lon], {
+        radius: 7, color: "#b4451f", weight: 2, fillColor: "#b4451f", fillOpacity: 1
+      }).addTo(state.routeLayer).bindPopup(`<strong>Destination</strong><br>${esc(end.name)}`);
+
+      for (const node of selected.nodes.slice(1, -1)) {
+        L.circleMarker([node.lat, node.lon], {
+          radius: 3.2, color: "#fffdf8", weight: 1.5, fillColor: "#b4451f", fillOpacity: 0.9
+        }).addTo(state.routeLayer).bindTooltip(esc(node.name), { direction: "top", offset: [0, -4] });
+      }
+
+      if (allPoints.length) {
+        state.map.fitBounds(L.latLngBounds(allPoints), { padding: [34, 34], maxZoom: 13 });
+      }
+
+      const summary = $("#map-caption");
+      summary.innerHTML = `<span><b>${esc(selected.label)}</b> · ${num(selected.metrics.time_min)} min · ₹${num(selected.metrics.fare_inr)} · ${num(selected.metrics.risk, 1)} risk</span>
+        <span class="mono">${esc(result.source.name)} → ${esc(result.target.name)} · ${selected.segments.length} segments</span>`;
+      $("#map-meta").innerHTML = `${result.routes.length} frontier routes<br>selected 01 / ${String(result.routes.indexOf(selected) + 1).padStart(2, "0")}`;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* realtime + benchmark                                                */
+    /* ------------------------------------------------------------------ */
+    async function loadRealtime() {
+      const pill = $("#live-pill");
+      const text = $("#live-pill-text");
+      try {
+        const status = await api("/api/realtime-status");
+        const source = status.source || "simulated";
+        const label = source === "live" ? "LIVE" : source === "cache" ? "CACHED" : "SIMULATED";
+        pill.className = `pill ${source === "live" ? "live" : source === "cache" ? "cached" : "simulated"}`;
+        text.textContent = `${label} · ${num(status.vehicle_count)} VEHICLES`;
+        const cache = status.feed_cache || {};
+        const cachedFeeds = Object.values(cache.files || {}).filter((file) => file.status !== "unavailable");
+        const feedSummary = cachedFeeds
+          .map((file) => `${file.label}: ${file.summary?.stops ? num(file.summary.stops) + " stops" : file.status}`)
+          .join(" · ");
+        pill.title = `${status.note || ""}\n${num(status.active_routes)} active routes · est. headway ${status.estimated_headway_min} min · delay variance ${status.delay_variance_min} min\n${feedSummary || "static GTFS cache: bootstrapping"}`;
+      } catch (error) {
+        pill.className = "pill simulated";
+        text.textContent = "FEED · SIMULATED";
+        pill.title = `OTD status unavailable: ${error.message}`;
+      }
+    }
+
+    function markBenchmarkStale() {
+      state.benchmarkStale = true;
+      const foot = $("#bench-foot");
+      if (foot && !foot.dataset.loading) {
+        const existing = foot.querySelector(".stale");
+        if (!existing) {
+          const span = document.createElement("span");
+          span.className = "stale";
+          span.textContent = "context changed · re-run benchmark";
+          foot.appendChild(span);
+        }
+      }
+    }
+
+    async function loadBenchmark(force = false) {
+      const body = $("#bench-body");
+      const foot = $("#bench-foot");
+      if (!body || !foot) return;
+      foot.dataset.loading = "1";
+      foot.innerHTML = `<span>Running five OD pairs across three strategies…</span><span class="mono">p95 target &lt; 150 ms</span>`;
+      if (force) body.innerHTML = `<tr><td colspan="6" style="color: var(--muted);">Running benchmark…</td></tr>`;
+
+      try {
+        const data = await api(`/api/benchmark?time_regime=${encodeURIComponent(state.timeRegime)}&weather_regime=${encodeURIComponent(state.weather)}`);
+        body.innerHTML = data.rows.map((row) => {
+          const deltaClass = row.balanced.risk_delta < 0 ? "risk-down" : row.balanced.risk_delta > 0 ? "risk-up" : "";
+          const sign = row.balanced.risk_delta > 0 ? "+" : "";
+          return `<tr>
+            <td class="pair"><b>${esc(row.label)}</b><span>frontier ${num(row.frontier_size)} · ${esc(REGIME_LABEL[data.time_regime] || data.time_regime)}</span></td>
+            <td class="num"><b>${num(row.naive.time_min)}</b><small> min</small><span class="sub">₹${num(row.naive.fare_inr)} · risk ${num(row.naive.risk, 1)}</span></td>
+            <td class="num"><b>${num(row.balanced.time_min)}</b><small> min</small><span class="sub">₹${num(row.balanced.fare_inr)} · risk ${num(row.balanced.risk, 1)}</span></td>
+            <td class="num ${deltaClass}"><b>${sign}${num(row.balanced.risk_delta, 1)}</b><span class="sub">${num(row.balanced.score_saving_pct, 1)}% weighted saving</span></td>
+            <td class="num"><b>${num(row.exam.buffer_min, 1)}</b><small> min</small><span class="sub">${esc(row.exam.label)}</span></td>
+            <td class="num"><b>${esc(row.exam.recommended_departure)}</b><span class="sub">latest ${esc(row.exam.latest_departure)} · target ${esc(row.exam.target_arrival)}</span></td>
+          </tr>`;
+        }).join("");
+
+        const meta = data.meta;
+        const ok = meta.under_150ms_p95;
+        foot.dataset.loading = "";
+        state.benchmarkStale = false;
+        foot.innerHTML = `<span class="${ok ? "ok" : "stale"}">${ok ? "✓" : "!"} p95 ${num(meta.route_p95_ms, 1)} ms · p50 ${num(meta.route_p50_ms, 1)} ms · ${ok ? "within" : "above"} 150 ms target</span>
+          <span class="mono">${num(meta.pairs)} pairs · ${num(meta.elapsed_ms)} ms total · ${esc(data.realtime?.source || "feed")}</span>`;
+      } catch (error) {
+        foot.dataset.loading = "";
+        body.innerHTML = `<tr><td colspan="6" style="color: var(--accent);">Benchmark failed: ${esc(error.message)}</td></tr>`;
+        foot.innerHTML = `<span class="stale">Benchmark unavailable</span><span class="mono">check the server log</span>`;
+      }
+    }
+  </script>
+</body>
+</html>
