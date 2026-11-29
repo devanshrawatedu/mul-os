@@ -186,6 +186,8 @@ LINKS: list[Link] = [
     _metro("hauz_khas", "malviya_nagar", 3, 10, "Yellow", 0.6, 1.2),
     _metro("malviya_nagar", "saket", 3, 10, "Yellow", 0.62, 1.2),
     # ---------------- Red Line feeder through north-west Delhi -----------------
+    _metro("rithala", "rohini_east", 5, 15, "Red", 0.55, 1.3),
+    _metro("rohini_east", "pitampura", 7, 20, "Red", 0.6, 1.4),
     _metro("rithala", "pitampura", 12, 30, "Red", 0.58, 1.7),
     _metro("pitampura", "netaji_subhash", 8, 20, "Red", 0.66, 1.4),
     _metro("netaji_subhash", "kashmere_gate", 17, 35, "Red", 0.76, 1.8),
@@ -213,6 +215,8 @@ LINKS: list[Link] = [
     _metro("nehru_place", "kalkaji_mandir", 3, 10, "Violet", 0.58, 1.1),
     _metro("kalkaji_mandir", "govindpuri", 2, 10, "Violet", 0.56, 1.0),
     _metro("govindpuri", "okhla_phase2", 4, 15, "Violet", 0.56, 1.2),
+    _metro("okhla_phase2", "sarita_vihar", 5, 15, "Violet", 0.55, 1.2),
+    _metro("govindpuri", "sarita_vihar", 8, 20, "Violet", 0.54, 1.3),
     _metro("okhla_phase2", "jamia", 3, 10, "Violet", 0.55, 1.1),
     # ---------------- Pink / Orange / Aqua edges ------------------------------
     _metro("netaji_subhash", "ashram", 23, 45, "Pink", 0.58, 2.0),
@@ -222,6 +226,9 @@ LINKS: list[Link] = [
     _bus("rohini18", "rithala", 14, 10, "DTC 114", "pakka", 0.7, 0.66, 4.5),
     _bus("rohini18", "netaji_subhash", 26, 15, "DTC 966", "semi_pakka", 0.82, 0.6, 6.5),
     _bus("rohini18", "kashmere_gate", 48, 25, "DTC 120", "semi_pakka", 0.88, 0.58, 7.5),
+    _bus("rithala", "rohini_east", 8, 10, "DTC 114", "pakka", 0.68, 0.66, 4.0),
+    _bus("rohini_east", "pitampura", 10, 10, "DTC 181", "pakka", 0.7, 0.66, 4.0),
+    _bus("rohini_east", "netaji_subhash", 22, 15, "DTC 966", "semi_pakka", 0.82, 0.6, 6.5),
     _bus("rithala", "pitampura", 12, 10, "DTC 102", "pakka", 0.68, 0.66, 4.5),
     _bus("pitampura", "netaji_subhash", 9, 10, "DTC 181", "pakka", 0.7, 0.66, 4.0),
     _bus("netaji_subhash", "kashmere_gate", 20, 15, "DTC 234", "semi_pakka", 0.82, 0.6, 6.0),
@@ -236,6 +243,8 @@ LINKS: list[Link] = [
     _bus("hauz_khas", "kalkaji_mandir", 20, 15, "DTC 427", "semi_pakka", 0.8, 0.6, 6.0),
     _bus("kalkaji_mandir", "iiit_delhi", 16, 10, "DTC 445", "semi_pakka", 0.78, 0.6, 5.5),
     _bus("okhla_phase2", "botanical_garden", 20, 15, "DTC 47A", "kaccha", 0.78, 0.56, 7.0, True),
+    _bus("okhla_phase2", "sarita_vihar", 9, 10, "DTC 445", "semi_pakka", 0.76, 0.6, 5.0),
+    _bus("sarita_vihar", "iiit_delhi", 14, 10, "DTC 445A", "semi_pakka", 0.76, 0.6, 5.5, True),
     _bus("dwarka21", "janakpuri_west", 20, 15, "DTC 764", "semi_pakka", 0.7, 0.64, 5.0),
     _bus("dwarka", "rajiv_chowk", 42, 25, "DTC 783", "semi_pakka", 0.86, 0.6, 7.0),
     _bus("noida18", "iiit_delhi", 38, 25, "DTC 347", "kaccha", 0.8, 0.55, 8.0, True),
@@ -250,7 +259,11 @@ LINKS: list[Link] = [
     _bus("noida18", "sarai_kale_khan", 32, 20, "DTC 392", "semi_pakka", 0.8, 0.59, 7.0),
     # ---------------- ONDC / app auto transfer links --------------------------
     _auto("rohini18", "rithala", 7, 60, "semi_pakka", 0.7, 3.0),
+    _auto("rithala", "rohini_east", 6, 70, "semi_pakka", 0.7, 3.0),
+    _auto("rohini_east", "pitampura", 12, 120, "semi_pakka", 0.7, 3.5),
     _auto("netaji_subhash", "rohini18", 24, 240, "semi_pakka", 0.7, 4.5),
+    _auto("sarita_vihar", "okhla_phase2", 8, 80, "semi_pakka", 0.72, 3.5, True),
+    _auto("sarita_vihar", "iiit_delhi", 12, 120, "semi_pakka", 0.7, 4.0, True),
     _auto("iiit_delhi", "okhla_phase2", 8, 80, "semi_pakka", 0.72, 3.5, True),
     _auto("iiit_delhi", "govindpuri", 9, 90, "semi_pakka", 0.7, 3.5, True),
     _auto("kalkaji_mandir", "iiit_delhi", 12, 120, "semi_pakka", 0.72, 4.0, True),
@@ -314,6 +327,51 @@ def _edge_attributes(link: Link, u: str, v: str, graph: nx.MultiDiGraph) -> dict
     }
 
 
+def connectivity_report(graph: nx.MultiDiGraph) -> dict[str, Any]:
+    """Programmatic reachability audit used at startup and in verification."""
+    n = graph.number_of_nodes()
+    ordered_pairs = n * (n - 1)
+    reachable = 0
+    for source in graph.nodes:
+        reachable += len(nx.descendants(graph, source))
+    missing_reverse = [
+        (u, v, key)
+        for u, v, key in graph.edges(keys=True)
+        if not graph.has_edge(v, u, key)
+    ]
+    return {
+        "nodes": n,
+        "directed_edges": graph.number_of_edges(),
+        "strongly_connected": nx.is_strongly_connected(graph),
+        "isolated_nodes": sorted(nx.isolates(graph)),
+        "weak_components": nx.number_weakly_connected_components(graph),
+        "strong_components": nx.number_strongly_connected_components(graph),
+        "ordered_pairs": ordered_pairs,
+        "reachable_pairs": reachable,
+        "unreachable_pairs": ordered_pairs - reachable,
+        "missing_reverse_edge": missing_reverse[:10],
+    }
+
+
+def validate_connectivity(graph: nx.MultiDiGraph) -> dict[str, Any]:
+    """Fail fast if any anchor cannot reach every other anchor.
+
+    Every curated corridor is added in both directions by :func:`build_graph`,
+    so a disconnected node means a missing link in ``LINKS`` rather than a
+    router limitation. Catching it here keeps a dead-end station from shipping
+    as a runtime "No feasible path" error.
+    """
+    report = connectivity_report(graph)
+    if not report["strongly_connected"]:
+        raise RuntimeError(
+            "Graph is not strongly connected: "
+            f"isolated={report['isolated_nodes']} "
+            f"unreachable_od_pairs={report['unreachable_pairs']} "
+            f"missing_reverse={report['missing_reverse_edge']}"
+        )
+    return report
+
+
 def build_graph() -> nx.MultiDiGraph:
     """Construct the deterministic 35-node Delhi NCR base graph.
 
@@ -332,6 +390,8 @@ def build_graph() -> nx.MultiDiGraph:
         edge_key = f"{link.mode}:{link.line or link.mode}"
         graph.add_edge(link.u, link.v, key=edge_key, **_edge_attributes(link, link.u, link.v, graph))
         graph.add_edge(link.v, link.u, key=edge_key, **_edge_attributes(link, link.v, link.u, graph))
+
+    validate_connectivity(graph)
 
     graph.graph.update(
         {

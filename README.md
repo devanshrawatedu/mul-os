@@ -71,7 +71,8 @@ The separation mirrors the RFC:
 
 The curated graph is deterministic, so the demo is instant and works offline:
 
-- **35 nodes** / **97 undirected links** (194 directed edges), modelled as a `MultiDiGraph`.
+- **35 nodes** / **110 undirected links** (220 directed edges), modelled as a `MultiDiGraph`.
+- Connectivity invariant: every corridor is added in both directions and `build_graph()` fails fast unless `nx.is_strongly_connected(G)` is true (all 1,190 ordered OD pairs reachable).
 - Parallel links are intentional: the same station pair can be connected by a metro line, a DTC route and a walking transfer. Dropping them would erase multimodal trade-offs.
 - Edge attributes: `time_min`, `fare_inr`, `distance_km` (haversine), `mode`, `surface_type`, `base_crowding`, `base_safety`, `headway_variance_min`, `headway_min`, `line`, `underpass`.
 - Modes: `metro` (Yellow, Blue, Red, Magenta, Violet, Pink, Orange), `bus` (DTC corridors), `ondc_auto`, `walk`.
@@ -124,7 +125,9 @@ Waiting is charged **once per boarding**, not once per station. Labels therefore
 
 - Non-dominated labels are kept per `(node, last_ride)` state.
 - A label is pruned when another is no worse in all four objectives and strictly better in one.
-- Simple paths are enforced (`MAX_PATH_EDGES = 12`); safety caps: 40 labels per state, 60k expansions.
+- Simple paths are enforced (`MAX_PATH_EDGES = 22`); safety caps: 24 labels per state, 60k expansions.
+- Queue ordering adds a haversine lower bound on remaining time (A*-style) so long cross-NCR trips settle quickly.
+- A single-objective Dijkstra fallback is always available: if the frontier is exhausted or an expansion cap is hit, the exhaustive fastest path is returned instead of "No feasible path".
 - The destination frontier is pruned globally across states.
 - 3–5 distinct journeys are surfaced, anchored on the best weighted, cheapest, fastest, calmest and lowest-risk candidates, with full mode+line path deduplication.
 
@@ -232,7 +235,8 @@ Read-only debug dump of nodes and every directed parallel edge.
 
 The 5-pair benchmark performs 10 full frontier searches (balanced + exam) and measures each router call. Reference run on the development machine (Windows, Python 3.14):
 
-- benchmark router **p50 ≈ 52 ms**, **p95 ≈ 67 ms**
+- benchmark router **p50 ≈ 44 ms**, **p95 ≈ 72 ms**
+- all-pairs sweep (1,190 ordered OD pairs) **p50 ≈ 52 ms**, **p95 ≈ 115 ms**, zero failures
 - end-to-end HTTP route **p95 ≈ 111 ms** (including JSON serialisation and a local loopback request)
 - requirement: **p95 < 150 ms**
 

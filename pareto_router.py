@@ -29,6 +29,7 @@ from typing import Any, Literal
 
 import networkx as nx
 
+from graph_builder import haversine_km
 from layers import Context, EdgeMeasurement, measure_edge
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -37,8 +38,12 @@ RouteKind = Literal["pareto", "naive"]
 
 MAX_RETURNED = 5
 MAX_EXPANSIONS = 60_000
-MAX_LABELS_PER_NODE = 40
-MAX_PATH_EDGES = 12
+MAX_LABELS_PER_NODE = 24
+MAX_PATH_EDGES = 22
+# Generous upper bound used only for A* queue ordering (Delhi corridors rarely
+# exceed ~35 km/h); haversine distance at this speed is a lower bound on ride
+# time, so the heuristic speeds up long cross-NCR searches without overestimating.
+MAX_AVG_SPEED_KMH = 75.0
 DOMINANCE_EPS = 1e-7
 
 # Objective scaling used only for the human-facing weighted score.
@@ -90,12 +95,21 @@ class _SearchStats:
 
 def _dominates(left: tuple[float, ...], right: tuple[float, ...], strict: bool = True) -> bool:
     """True when ``left`` is no worse in every objective (and better if strict)."""
-    better = False
-    for a, b in zip(left, right):
-        if a > b + DOMINANCE_EPS:
-            return False
-        if a < b - DOMINANCE_EPS:
-            better = True
+    # Hand-unrolled four-objective comparison: this is the hottest loop in the
+    # search and avoids zip/tuple iterator overhead on every label pair.
+    if (
+        left[0] > right[0] + DOMINANCE_EPS
+        or left[1] > right[1] + DOMINANCE_EPS
+        or left[2] > right[2] + DOMINANCE_EPS
+        or left[3] > right[3] + DOMINANCE_EPS
+    ):
+        return False
+    better = (
+        left[0] < right[0] - DOMINANCE_EPS
+        or left[1] < right[1] - DOMINANCE_EPS
+        or left[2] < right[2] - DOMINANCE_EPS
+        or left[3] < right[3] - DOMINANCE_EPS
+    )
     return better or not strict
 
 
@@ -126,6 +140,22 @@ def _insert_label(labels: dict[LabelKey, list[Label]], label: Label, stats: _Sea
 def _scalar_key(vec: tuple[float, float, float, float]) -> float:
     """Admissible-ish ordering key for the priority queue."""
     return vec[0] + vec[1] / 12.0 + vec[2] / 5.0 + vec[3] / 5.0
+
+
+def _heuristic_minutes(graph: nx.MultiDiGraph, node: str, target: str) -> float:
+    """Haversine lower bound on remaining time (A*-style priority ordering)."""
+    a, b = graph.nodes[node], graph.nodes[target]
+    distance = haversine_km(a["lat"], a["lon"], b["lat"], b["lon"])
+    return distance / MAX_AVG_SPEED_KMH * 60.0
+
+
+def _queue_key(
+    graph: nx.MultiDiGraph,
+    node: str,
+    target: str,
+    vec: tuple[float, float, float, float],
+) -> float:
+    return _scalar_key(vec) + _heuristic_minutes(graph, node, target)
 
 
 def _prune_frontier(labels: list[Label]) -> list[Label]:
@@ -164,7 +194,7 @@ def pareto_frontier(
     start = Label(source, (0.0, 0.0, 0.0, 0.0), (), frozenset({source}), None)
     labels: dict[LabelKey, list[Label]] = {(source, None): [start]}
     counter = itertools.count()
-    queue: list[tuple[float, int, Label]] = [(_scalar_key(start.vec), next(counter), start)]
+    queue: list[tuple[float, int, Label]] = [(_queue_key(graph, source, target, start.vec), next(counter), start)]
 
     while queue:
         if stats.expansions >= MAX_EXPANSIONS:
@@ -205,7 +235,7 @@ def pareto_frontier(
                 last_ride=ride_key,
             )
             if _insert_label(labels, new_label, stats):
-                heapq.heappush(queue, (_scalar_key(new_vec), next(counter), new_label))
+                heapq.heappush(queue, (_queue_key(graph, v, target, new_vec), next(counter), new_label))
 
     target_labels: list[Label] = []
     for (node, _state), bucket in labels.items():
@@ -646,15 +676,29 @@ def route(
         measured[(u, v, key)] = measure_edge(attrs, context)
 
     labels, stats = pareto_frontier(graph, options.source, options.target, measured)
+    fallback_used = False
+    naive: dict[str, Any] | None = None
     if not labels:
-        raise NoPathError("No feasible path between source and destination")
-
-    frontier_routes = [
-        _materialise_route(graph, label, measured, weights, strict, target_time, kind="pareto")
-        for label in labels
-    ]
-    selected = _dedupe_and_select(frontier_routes)
-    naive = _naive_route(graph, options.source, options.target, measured, weights, strict, target_time)
+        # Guaranteed fallback: a connected OD pair must never surface as
+        # "No feasible path" just because the multi-objective frontier was
+        # truncated or exhausted. Single-objective Dijkstra is exhaustive.
+        naive = _naive_route(graph, options.source, options.target, measured, weights, strict, target_time)
+        selected = [naive]
+        fallback_used = True
+    else:
+        frontier_routes = [
+            _materialise_route(graph, label, measured, weights, strict, target_time, kind="pareto")
+            for label in labels
+        ]
+        selected = _dedupe_and_select(frontier_routes)
+        naive = _naive_route(graph, options.source, options.target, measured, weights, strict, target_time)
+        if not selected:
+            selected = [naive]
+            fallback_used = True
+        elif stats.truncated and naive["id"] not in {item["id"] for item in selected}:
+            # The frontier was cut short, so keep the exhaustive fastest path
+            # as a visible safety option alongside the Pareto alternatives.
+            selected = selected[: MAX_RETURNED - 1] + [naive]
     preferred = next((item for item in selected if item["is_recommended"]), selected[0])
     comparison = _comparison(naive, preferred)
 
@@ -686,6 +730,7 @@ def route(
             "expansions": stats.expansions,
             "max_labels_at_node": stats.max_labels_at_node,
             "search_truncated": stats.truncated,
+            "fallback_used": fallback_used,
             "elapsed_ms": elapsed_ms,
             "graph_nodes": graph.number_of_nodes(),
             "graph_edges": graph.number_of_edges(),
